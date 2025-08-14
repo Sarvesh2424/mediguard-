@@ -502,32 +502,28 @@ class _PrescriptionScannerState extends State<PrescriptionScanner>
             )
           else
             Positioned.fill(
-              child: Container(
-                color: Colors.black,
-                child: Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      SizedBox(
-                        width: 12.w,
-                        height: 12.w,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 3,
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                            AppTheme.accentLight,
-                          ),
+              child: Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    SizedBox(
+                      width: 12.w,
+                      height: 12.w,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 3,
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          AppTheme.accentLight,
                         ),
                       ),
-                      SizedBox(height: 3.h),
-                      Text(
-                        'Initializing Camera...',
-                        style:
-                            AppTheme.lightTheme.textTheme.bodyMedium?.copyWith(
-                          color: Colors.white,
-                        ),
+                    ),
+                    SizedBox(height: 3.h),
+                    Text(
+                      'Initializing Camera...',
+                      style: AppTheme.lightTheme.textTheme.bodyMedium?.copyWith(
+                        color: Colors.white,
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -585,24 +581,21 @@ class _PrescriptionScannerState extends State<PrescriptionScanner>
               child: AnimatedBuilder(
                 animation: _successScaleAnimation,
                 builder: (context, child) {
-                  return Container(
-                    color: Colors.black.withValues(alpha: 0.5),
-                    child: Center(
-                      child: Transform.scale(
-                        scale: _successScaleAnimation.value,
-                        child: Container(
-                          width: 20.w,
-                          height: 20.w,
-                          decoration: BoxDecoration(
-                            color: AppTheme.successLight,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Center(
-                            child: CustomIconWidget(
-                              iconName: 'check',
-                              color: Colors.white,
-                              size: 10.w,
-                            ),
+                  return Center(
+                    child: Transform.scale(
+                      scale: _successScaleAnimation.value,
+                      child: Container(
+                        width: 20.w,
+                        height: 20.w,
+                        decoration: BoxDecoration(
+                          color: AppTheme.successLight,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Center(
+                          child: CustomIconWidget(
+                            iconName: 'check',
+                            color: Colors.white,
+                            size: 10.w,
                           ),
                         ),
                       ),

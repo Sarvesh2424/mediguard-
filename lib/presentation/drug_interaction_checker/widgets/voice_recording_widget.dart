@@ -1,6 +1,9 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:record/record.dart';
 import 'package:sizer/sizer.dart';
@@ -10,7 +13,7 @@ import '../../../theme/app_theme.dart';
 import '../../../widgets/custom_icon_widget.dart';
 
 class VoiceRecordingWidget extends StatefulWidget {
-  final Function(String) onVoiceResult;
+  final Function(File) onVoiceResult;
 
   const VoiceRecordingWidget({
     super.key,
@@ -90,6 +93,11 @@ class _VoiceRecordingWidgetState extends State<VoiceRecordingWidget>
       }
 
       if (await _audioRecorder.hasPermission()) {
+        final Directory tempDir = await getTemporaryDirectory();
+        final String fileExtension = kIsWeb ? '.wav' : '.aac';
+
+        final String filePath = '${tempDir.path}/recording$fileExtension';
+
         setState(() {
           _isRecording = true;
         });
@@ -97,17 +105,12 @@ class _VoiceRecordingWidgetState extends State<VoiceRecordingWidget>
         _pulseController.repeat(reverse: true);
         _waveController.repeat();
 
-        if (kIsWeb) {
-          await _audioRecorder.start(
-            const RecordConfig(encoder: AudioEncoder.wav),
-            path: 'recording.wav',
-          );
-        } else {
-          await _audioRecorder.start(
-            const RecordConfig(encoder: AudioEncoder.aacLc),
-            path: 'recording.aac',
-          );
-        }
+        await _audioRecorder.start(
+          kIsWeb
+              ? const RecordConfig(encoder: AudioEncoder.wav)
+              : const RecordConfig(encoder: AudioEncoder.aacLc),
+          path: filePath,
+        );
 
         HapticFeedback.lightImpact();
       }
@@ -151,7 +154,9 @@ class _VoiceRecordingWidgetState extends State<VoiceRecordingWidget>
         _isProcessing = false;
       });
 
-      widget.onVoiceResult(randomResult);
+      if (_recordingPath.isNotEmpty) {
+        widget.onVoiceResult(File(_recordingPath));
+      }
       Navigator.pop(context);
 
       HapticFeedback.mediumImpact();

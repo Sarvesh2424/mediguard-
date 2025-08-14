@@ -25,25 +25,15 @@ class CameraOverlayWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     return Stack(
       children: [
-        // Dark overlay with prescription frame cutout
-        Container(
-          width: double.infinity,
-          height: double.infinity,
-          color: Colors.black.withValues(alpha: 0.6),
-          child: CustomPaint(
-            painter: _PrescriptionFramePainter(),
-          ),
-        ),
-
         // Top controls bar
         Positioned(
-          top: 8.h,
+          top: MediaQuery.of(context).padding.top + 2.h,
           left: 4.w,
           right: 4.w,
           child: _buildTopControls(context),
         ),
 
-        // Prescription capture frame with corner guides
+        // Prescription capture frame with corner guides - transparent overlay
         if (showGuides)
           Positioned(
             top: 20.h,
@@ -51,14 +41,6 @@ class CameraOverlayWidget extends StatelessWidget {
             right: 8.w,
             child: _buildCaptureFrame(context),
           ),
-
-        // Instructions text
-        Positioned(
-          bottom: 25.h,
-          left: 4.w,
-          right: 4.w,
-          child: _buildInstructions(context),
-        ),
       ],
     );
   }
@@ -155,38 +137,22 @@ class CameraOverlayWidget extends StatelessWidget {
     return Container(
       height: 40.h,
       decoration: BoxDecoration(
-        border: Border.all(
-          color: AppTheme.accentLight,
-          width: 2,
-        ),
+        // Removed solid border, using only corner guides
         borderRadius: BorderRadius.circular(12),
       ),
       child: Stack(
         children: [
-          // Corner guides
+          // Corner guides only - no full border
           ..._buildCornerGuides(),
 
-          // Center focus indicator
+          // Optional: Subtle center focus indicator (much smaller and transparent)
           Center(
             child: Container(
-              width: 8.w,
-              height: 8.w,
+              width: 1.w,
+              height: 1.w,
               decoration: BoxDecoration(
-                border: Border.all(
-                  color: AppTheme.accentLight,
-                  width: 2,
-                ),
-                borderRadius: BorderRadius.circular(4.w),
-              ),
-              child: Center(
-                child: Container(
-                  width: 2.w,
-                  height: 2.w,
-                  decoration: BoxDecoration(
-                    color: AppTheme.accentLight,
-                    borderRadius: BorderRadius.circular(1.w),
-                  ),
-                ),
+                color: AppTheme.accentLight.withValues(alpha: 0.3),
+                borderRadius: BorderRadius.circular(0.5.w),
               ),
             ),
           ),
@@ -196,125 +162,166 @@ class CameraOverlayWidget extends StatelessWidget {
   }
 
   List<Widget> _buildCornerGuides() {
+    final cornerSize = 8.w;
+    final borderWidth = 3.0;
+    final cornerLength = 6.w;
+
     return [
       // Top-left corner
       Positioned(
-        top: -1,
-        left: -1,
+        top: 0,
+        left: 0,
         child: Container(
-          width: 6.w,
-          height: 6.w,
-          decoration: BoxDecoration(
-            border: Border(
-              top: BorderSide(color: AppTheme.successLight, width: 4),
-              left: BorderSide(color: AppTheme.successLight, width: 4),
+          width: cornerSize,
+          height: cornerSize,
+          child: CustomPaint(
+            painter: CornerGuidePainter(
+              color: AppTheme.successLight,
+              borderWidth: borderWidth,
+              cornerLength: cornerLength,
+              corner: Corner.topLeft,
             ),
           ),
         ),
       ),
       // Top-right corner
       Positioned(
-        top: -1,
-        right: -1,
+        top: 0,
+        right: 0,
         child: Container(
-          width: 6.w,
-          height: 6.w,
-          decoration: BoxDecoration(
-            border: Border(
-              top: BorderSide(color: AppTheme.successLight, width: 4),
-              right: BorderSide(color: AppTheme.successLight, width: 4),
+          width: cornerSize,
+          height: cornerSize,
+          child: CustomPaint(
+            painter: CornerGuidePainter(
+              color: AppTheme.successLight,
+              borderWidth: borderWidth,
+              cornerLength: cornerLength,
+              corner: Corner.topRight,
             ),
           ),
         ),
       ),
       // Bottom-left corner
       Positioned(
-        bottom: -1,
-        left: -1,
+        bottom: 0,
+        left: 0,
         child: Container(
-          width: 6.w,
-          height: 6.w,
-          decoration: BoxDecoration(
-            border: Border(
-              bottom: BorderSide(color: AppTheme.successLight, width: 4),
-              left: BorderSide(color: AppTheme.successLight, width: 4),
+          width: cornerSize,
+          height: cornerSize,
+          child: CustomPaint(
+            painter: CornerGuidePainter(
+              color: AppTheme.successLight,
+              borderWidth: borderWidth,
+              cornerLength: cornerLength,
+              corner: Corner.bottomLeft,
             ),
           ),
         ),
       ),
       // Bottom-right corner
       Positioned(
-        bottom: -1,
-        right: -1,
+        bottom: 0,
+        right: 0,
         child: Container(
-          width: 6.w,
-          height: 6.w,
-          decoration: BoxDecoration(
-            border: Border(
-              bottom: BorderSide(color: AppTheme.successLight, width: 4),
-              right: BorderSide(color: AppTheme.successLight, width: 4),
+          width: cornerSize,
+          height: cornerSize,
+          child: CustomPaint(
+            painter: CornerGuidePainter(
+              color: AppTheme.successLight,
+              borderWidth: borderWidth,
+              cornerLength: cornerLength,
+              corner: Corner.bottomRight,
             ),
           ),
         ),
       ),
     ];
   }
-
-  Widget _buildInstructions(BuildContext context) {
-    return Container(
-      padding: EdgeInsets.all(4.w),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.7),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        children: [
-          CustomIconWidget(
-            iconName: 'camera_alt',
-            color: AppTheme.accentLight,
-            size: 8.w,
-          ),
-          SizedBox(height: 1.h),
-          Text(
-            'Position prescription within the frame',
-            style: AppTheme.lightTheme.textTheme.bodyMedium?.copyWith(
-              color: Colors.white,
-              fontWeight: FontWeight.w500,
-            ),
-            textAlign: TextAlign.center,
-          ),
-          SizedBox(height: 0.5.h),
-          Text(
-            'Ensure good lighting and clear text visibility',
-            style: AppTheme.lightTheme.textTheme.bodySmall?.copyWith(
-              color: Colors.white.withValues(alpha: 0.8),
-            ),
-            textAlign: TextAlign.center,
-          ),
-        ],
-      ),
-    );
-  }
 }
 
-/// Custom painter for prescription frame cutout
-class _PrescriptionFramePainter extends CustomPainter {
+/// Enum for corner positions
+enum Corner { topLeft, topRight, bottomLeft, bottomRight }
+
+/// Custom painter for corner guides only
+class CornerGuidePainter extends CustomPainter {
+  final Color color;
+  final double borderWidth;
+  final double cornerLength;
+  final Corner corner;
+
+  CornerGuidePainter({
+    required this.color,
+    required this.borderWidth,
+    required this.cornerLength,
+    required this.corner,
+  });
+
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = Colors.transparent
-      ..blendMode = BlendMode.clear;
+      ..color = color
+      ..strokeWidth = borderWidth
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
 
-    final frameRect = Rect.fromCenter(
-      center: Offset(size.width / 2, size.height * 0.4),
-      width: size.width * 0.84,
-      height: size.height * 0.4,
-    );
-
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(frameRect, const Radius.circular(12)),
-      paint,
-    );
+    switch (corner) {
+      case Corner.topLeft:
+        // Horizontal line
+        canvas.drawLine(
+          Offset(0, borderWidth / 2),
+          Offset(cornerLength, borderWidth / 2),
+          paint,
+        );
+        // Vertical line
+        canvas.drawLine(
+          Offset(borderWidth / 2, 0),
+          Offset(borderWidth / 2, cornerLength),
+          paint,
+        );
+        break;
+      case Corner.topRight:
+        // Horizontal line
+        canvas.drawLine(
+          Offset(size.width - cornerLength, borderWidth / 2),
+          Offset(size.width, borderWidth / 2),
+          paint,
+        );
+        // Vertical line
+        canvas.drawLine(
+          Offset(size.width - borderWidth / 2, 0),
+          Offset(size.width - borderWidth / 2, cornerLength),
+          paint,
+        );
+        break;
+      case Corner.bottomLeft:
+        // Horizontal line
+        canvas.drawLine(
+          Offset(0, size.height - borderWidth / 2),
+          Offset(cornerLength, size.height - borderWidth / 2),
+          paint,
+        );
+        // Vertical line
+        canvas.drawLine(
+          Offset(borderWidth / 2, size.height - cornerLength),
+          Offset(borderWidth / 2, size.height),
+          paint,
+        );
+        break;
+      case Corner.bottomRight:
+        // Horizontal line
+        canvas.drawLine(
+          Offset(size.width - cornerLength, size.height - borderWidth / 2),
+          Offset(size.width, size.height - borderWidth / 2),
+          paint,
+        );
+        // Vertical line
+        canvas.drawLine(
+          Offset(size.width - borderWidth / 2, size.height - cornerLength),
+          Offset(size.width - borderWidth / 2, size.height),
+          paint,
+        );
+        break;
+    }
   }
 
   @override

@@ -1,5 +1,9 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:mediguard/widgets/custom_bottom_bar.dart';
 import 'package:sizer/sizer.dart';
 
 import '../../core/app_export.dart';
@@ -24,6 +28,8 @@ class _DashboardState extends State<Dashboard> with TickerProviderStateMixin {
   bool _showEmergencyAlert = true;
   final GlobalKey<RefreshIndicatorState> _refreshIndicatorKey =
       GlobalKey<RefreshIndicatorState>();
+  static const String _pharmacyApiUrl =
+      'http://your-backend.com/api/nearest-pharmacies';
 
   // Mock data for dashboard
   final List<Map<String, dynamic>> _todayMedications = [
@@ -95,6 +101,60 @@ class _DashboardState extends State<Dashboard> with TickerProviderStateMixin {
     _tabController.dispose();
     super.dispose();
   }
+
+  Future<Position?> _determinePosition() async {
+    bool serviceEnabled;
+    LocationPermission permission;
+
+    serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    if (!serviceEnabled) {
+      // Open location settings or show alert
+      return null;
+    }
+
+    permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+      if (permission == LocationPermission.denied) {
+        return null;
+      }
+    }
+
+    if (permission == LocationPermission.deniedForever) {
+      return null;
+    }
+
+    return await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.high);
+  }
+
+  Future<List<Map<String, dynamic>>> fetchNearbyPharmacies(
+    double latitude, double longitude) async {
+  final radius = 10000; // in meters (10km)
+  final types = 'pharmacy';
+
+  final url =
+      'https://maps.googleapis.com/maps/api/place/nearbysearch/json?location=$latitude,$longitude&radius=$radius&type=$types&key=';
+
+  final response = await http.get(Uri.parse(url));
+  if (response.statusCode == 200) {
+    final data = jsonDecode(response.body);
+    final results = data['results'] as List<dynamic>;
+
+    // Map results to simpler structure
+    return results.map((place) {
+      return {
+        'name': place['name'],
+        'vicinity': place['vicinity'],
+        'location': place['geometry']['location'],
+        'rating': place['rating'] ?? 0,
+        'user_ratings_total': place['user_ratings_total'] ?? 0,
+      };
+    }).toList();
+  } else {
+    throw Exception('Failed to fetch pharmacies');
+  }
+}
 
   Future<void> _onRefresh() async {
     HapticFeedback.lightImpact();
@@ -241,6 +301,16 @@ class _DashboardState extends State<Dashboard> with TickerProviderStateMixin {
         isListening: _isListening,
       ),
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
+      bottomNavigationBar: CustomBottomBar.dashboard(
+        onTap: (route) {
+          HapticFeedback.lightImpact();
+          Navigator.pushNamedAndRemoveUntil(
+            context,
+            route,
+            (Route<dynamic> route) => false,
+          );
+        },
+      ),
     );
   }
 
@@ -268,7 +338,7 @@ class _DashboardState extends State<Dashboard> with TickerProviderStateMixin {
 
             // Greeting Header
             GreetingHeaderWidget(
-              userName: 'Priya Sharma',
+              userName: 'Deva',
               currentDate: _getCurrentDate(),
               currentTime: _getCurrentTime(),
             ),
@@ -521,11 +591,31 @@ class _DashboardState extends State<Dashboard> with TickerProviderStateMixin {
     );
   }
 
-  void _showPharmacyFinder(BuildContext context) {
+  void _showPharmacyFinder(BuildContext context) async {
+    final Position? pos = await _determinePosition();
+    if (pos == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+            content: Text(
+                'Could not get location. Please enable location services.')),
+      );
+      return;
+    }
+
+    List<Map<String, dynamic>> pharmacies = [];
+    try {
+      pharmacies = await fetchNearbyPharmacies(pos.latitude, pos.longitude);
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error fetching pharmacies: $e')),
+      );
+      return;
+    }
+
     showModalBottomSheet(
       context: context,
-      backgroundColor: Colors.transparent,
       isScrollControlled: true,
+      backgroundColor: Colors.transparent,
       builder: (context) => Container(
         height: 70.h,
         decoration: BoxDecoration(
@@ -536,103 +626,83 @@ class _DashboardState extends State<Dashboard> with TickerProviderStateMixin {
         child: Column(
           children: [
             Container(
-              width: 10.w,
-              height: 0.5.h,
+              width: 40.w,
+              height: 4,
               decoration: BoxDecoration(
                 color: Theme.of(context).colorScheme.outline,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
-            SizedBox(height: 3.h),
+            SizedBox(height: 12),
             Text(
               'Nearby Pharmacies',
               style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
             ),
-            SizedBox(height: 2.h),
+            SizedBox(height: 12),
             Expanded(
-              child: ListView.builder(
-                itemCount: 5,
-                itemBuilder: (context, index) {
-                  final pharmacies = [
-                    {
-                      'name': 'Apollo Pharmacy',
-                      'distance': '0.5 km',
-                      'rating': '4.5'
-                    },
-                    {'name': 'MedPlus', 'distance': '0.8 km', 'rating': '4.2'},
-                    {
-                      'name': 'Wellness Forever',
-                      'distance': '1.2 km',
-                      'rating': '4.3'
-                    },
-                    {
-                      'name': 'Guardian Pharmacy',
-                      'distance': '1.5 km',
-                      'rating': '4.1'
-                    },
-                    {
-                      'name': 'Local Medical Store',
-                      'distance': '2.0 km',
-                      'rating': '4.0'
-                    },
-                  ];
-
-                  final pharmacy = pharmacies[index];
-
-                  return Card(
-                    margin: EdgeInsets.only(bottom: 1.h),
-                    child: ListTile(
-                      leading: Container(
-                        padding: EdgeInsets.all(2.w),
-                        decoration: BoxDecoration(
-                          color: Theme.of(context)
-                              .colorScheme
-                              .primary
-                              .withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: CustomIconWidget(
-                          iconName: 'local_pharmacy',
-                          color: Theme.of(context).colorScheme.primary,
-                          size: 6.w,
-                        ),
-                      ),
-                      title: Text(
-                        pharmacy['name']!,
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w600,
+              child: pharmacies.isEmpty
+                  ? Center(child: Text('No pharmacies found nearby'))
+                  : ListView.builder(
+                      itemCount: pharmacies.length,
+                      itemBuilder: (context, index) {
+                        final pharmacy = pharmacies[index];
+                        return Card(
+                          margin: EdgeInsets.only(bottom: 1.h),
+                          child: ListTile(
+                            leading: Container(
+                              padding: EdgeInsets.all(2.w),
+                              decoration: BoxDecoration(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .primary
+                                    .withOpacity(0.1),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: CustomIconWidget(
+                                iconName: 'local_pharmacy',
+                                color: Theme.of(context).colorScheme.primary,
+                                size: 20,
+                              ),
                             ),
-                      ),
-                      subtitle: Row(
-                        children: [
-                          CustomIconWidget(
-                            iconName: 'location_on',
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onSurface
-                                .withValues(alpha: 0.6),
-                            size: 3.w,
+                            title: Text(
+                              pharmacy['name'] ?? 'Unknown',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleMedium
+                                  ?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                            ),
+                            subtitle: Row(
+                              children: [
+                                CustomIconWidget(
+                                  iconName: 'location_on',
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurface
+                                      .withOpacity(0.6),
+                                  size: 16,
+                                ),
+                                SizedBox(width: 4),
+                                Text(
+                                  '${pharmacy['distance'] ?? '-'}',
+                                  style: Theme.of(context).textTheme.bodyMedium,
+                                ),
+                              ],
+                            ),
+                            trailing: Icon(Icons.directions,
+                                color: Theme.of(context).colorScheme.primary),
+                            onTap: () {
+                              HapticFeedback.lightImpact();
+                              // Implement navigation or open maps here with pharmacy info
+                              Navigator.pop(context);
+                            },
                           ),
-                          SizedBox(width: 1.w),
-                          Text(
-                              '${pharmacy['distance']} • ⭐ ${pharmacy['rating']}'),
-                        ],
-                      ),
-                      trailing: CustomIconWidget(
-                        iconName: 'directions',
-                        color: Theme.of(context).colorScheme.primary,
-                        size: 5.w,
-                      ),
-                      onTap: () {
-                        HapticFeedback.lightImpact();
-                        Navigator.pop(context);
+                        );
                       },
                     ),
-                  );
-                },
-              ),
             ),
           ],
         ),

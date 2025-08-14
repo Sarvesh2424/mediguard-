@@ -3,6 +3,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:mediguard/widgets/custom_bottom_bar.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:record/record.dart';
 import 'package:sizer/sizer.dart';
@@ -90,12 +92,22 @@ class _VoiceAssistantState extends State<VoiceAssistant>
   }
 
   Future<void> _initializeVoiceAssistant() async {
-    await _requestMicrophonePermission();
+    await _requestPermission();
   }
 
-  Future<bool> _requestMicrophonePermission() async {
-    final status = await Permission.microphone.request();
-    return status.isGranted;
+  Future<bool> _requestPermission() async {
+    final status = await Permission.microphone.status;
+    if (!status.isGranted) {
+      final result = await Permission.microphone.request();
+      return result.isGranted;
+    }
+    return true;
+  }
+
+  Future<String> _getFilePath() async {
+    final dir = await getTemporaryDirectory();
+    final path = '${dir.path}/voice_input_${DateTime.now().millisecondsSinceEpoch}.m4a';
+    return path;
   }
 
   void _addWelcomeMessage() {
@@ -115,23 +127,24 @@ class _VoiceAssistantState extends State<VoiceAssistant>
   }
 
   Future<void> _startListening() async {
-    if (!await _requestMicrophonePermission()) {
+    if (!await _requestPermission()) {
       _showPermissionDialog();
       return;
     }
 
     try {
       if (await _audioRecorder.hasPermission()) {
+        final filePath = await _getFilePath();
+        // Start recording
+        await _audioRecorder.start(
+          const RecordConfig(encoder: AudioEncoder.aacLc),
+          path: filePath,
+        );
+
         setState(() {
           _isListening = true;
           _isProcessing = false;
         });
-
-        // Start recording
-        await _audioRecorder.start(
-          const RecordConfig(encoder: AudioEncoder.aacLc),
-          path: 'voice_input_${DateTime.now().millisecondsSinceEpoch}.m4a',
-        );
 
         // Start audio level monitoring
         _startAudioLevelMonitoring();
@@ -415,63 +428,140 @@ class _VoiceAssistantState extends State<VoiceAssistant>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppTheme.lightTheme.scaffoldBackgroundColor,
-      appBar: AppBar(
-        title: Text(
-          'Voice Assistant',
-          style: AppTheme.lightTheme.textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        backgroundColor: AppTheme.lightTheme.colorScheme.surface,
-        elevation: 0,
-        leading: IconButton(
-          onPressed: () {
-            HapticFeedback.lightImpact();
-            Navigator.pop(context);
-          },
-          icon: CustomIconWidget(
-            iconName: 'arrow_back_ios',
-            size: 24,
-            color: AppTheme.lightTheme.colorScheme.onSurface,
-          ),
-        ),
-        actions: [
-          IconButton(
-            onPressed: () {
-              HapticFeedback.lightImpact();
-              Navigator.pushNamed(context, '/dashboard');
-            },
-            icon: CustomIconWidget(
-              iconName: 'dashboard',
-              size: 24,
-              color: AppTheme.lightTheme.colorScheme.onSurface,
+      backgroundColor: const Color(0xFFF8F9FA), // Light gray background
+      body: Column(
+        children: [
+          // Modern App Bar
+          Container(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.05),
+                  offset: const Offset(0, 2),
+                  blurRadius: 10,
+                ),
+              ],
+            ),
+            child: SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: 4.w, vertical: 1.h),
+                child: Row(
+                  children: [
+                    // Title and status
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Medical Assistant',
+                            style: TextStyle(
+                              fontSize: 18.sp,
+                              fontWeight: FontWeight.w700,
+                              color: const Color(0xFF2D3748),
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Row(
+                            children: [
+                              Container(
+                                width: 8,
+                                height: 8,
+                                decoration: BoxDecoration(
+                                  color: _isListening 
+                                    ? Colors.red 
+                                    : _isProcessing 
+                                      ? Colors.orange 
+                                      : Colors.green,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                _isListening 
+                                  ? 'Listening...' 
+                                  : _isProcessing 
+                                    ? 'Processing...' 
+                                    : 'Ready to help',
+                                style: TextStyle(
+                                  fontSize: 12.sp,
+                                  color: const Color(0xFF64748B),
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    
+                    // Actions
+                    Row(
+                      children: [
+                        // Language selector (compact)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF0F0F0),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: DropdownButton<String>(
+                            value: _selectedLanguage,
+                            onChanged: (String? newValue) {
+                              if (newValue != null) {
+                                _onLanguageChanged(newValue);
+                              }
+                            },
+                            underline: const SizedBox(),
+                            isDense: true,
+                            style: TextStyle(
+                              fontSize: 12.sp,
+                              color: const Color(0xFF2D3748),
+                              fontWeight: FontWeight.w600,
+                            ),
+                            items: const [
+                              DropdownMenuItem(value: 'en', child: Text('EN')),
+                              DropdownMenuItem(value: 'ta', child: Text('தமிழ்')),
+                              DropdownMenuItem(value: 'te', child: Text('తెలుగు')),
+                              DropdownMenuItem(value: 'hi', child: Text('हिन्दी')),
+                              DropdownMenuItem(value: 'ml', child: Text('മലയാളം')),
+                            ],
+                          ),
+                        ),
+                        
+                        const SizedBox(width: 8),
+                        
+                        // Clear chat button
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF0F0F0),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: IconButton(
+                            onPressed: _clearConversationHistory,
+                            icon: CustomIconWidget(
+                              iconName: 'refresh',
+                              size: 18,
+                              color: const Color(0xFF64748B),
+                            ),
+                            padding: EdgeInsets.zero,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
-        ],
-      ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            // Language selector
-            LanguageSelectorWidget(
-              selectedLanguage: _selectedLanguage,
-              onLanguageChanged: _onLanguageChanged,
-            ),
-
-            SizedBox(height: 2.h),
-
-            // Voice waveform visualization
-            VoiceWaveformWidget(
-              isListening: _isListening,
-              isProcessing: _isProcessing,
-              audioLevel: _audioLevel,
-            ),
-
-            SizedBox(height: 2.h),
-
-            // Conversation history
-            Expanded(
+          
+          // Chat messages area
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: 4.w),
               child: ConversationHistoryWidget(
                 messages: _conversationHistory,
                 onPlayAudio: _playAudio,
@@ -479,18 +569,169 @@ class _VoiceAssistantState extends State<VoiceAssistant>
                 scrollController: _scrollController,
               ),
             ),
-
-            // Voice controls
-            VoiceControlWidget(
-              isListening: _isListening,
-              isProcessing: _isProcessing,
-              onStartListening: _startListening,
-              onStopListening: _stopListening,
-              onClearHistory: _clearConversationHistory,
-              selectedLanguage: _selectedLanguage,
+          ),
+          
+          // Voice input area
+          Container(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.05),
+                  offset: const Offset(0, -2),
+                  blurRadius: 10,
+                ),
+              ],
             ),
-          ],
-        ),
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: EdgeInsets.all(4.w),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Voice waveform (compact) - remove this section
+                    
+                    // Voice control button - single purple mic
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        // Single purple mic button with wave animation when listening
+                        GestureDetector(
+                          onTap: _isListening ? _stopListening : _startListening,
+                          child: Container(
+                            width: 80,
+                            height: 80,
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                // Animated wave circles when listening
+                                if (_isListening) ...[
+                                  AnimatedContainer(
+                                    duration: const Duration(milliseconds: 1000),
+                                    width: 80,
+                                    height: 80,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: const Color(0xFF8B5CF6).withOpacity(0.3),
+                                        width: 2,
+                                      ),
+                                    ),
+                                  ),
+                                  AnimatedContainer(
+                                    duration: const Duration(milliseconds: 1500),
+                                    width: 100,
+                                    height: 100,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: const Color(0xFF8B5CF6).withOpacity(0.2),
+                                        width: 1,
+                                      ),
+                                    ),
+                                  ),
+                                  AnimatedContainer(
+                                    duration: const Duration(milliseconds: 2000),
+                                    width: 120,
+                                    height: 120,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: const Color(0xFF8B5CF6).withOpacity(0.1),
+                                        width: 1,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                                
+                                // Main mic button
+                                Container(
+                                  width: 64,
+                                  height: 64,
+                                  decoration: BoxDecoration(
+                                    gradient: const LinearGradient(
+                                      colors: [Color(0xFF9F7AEA), Color(0xFF8B5CF6)],
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                    ),
+                                    shape: BoxShape.circle,
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: const Color(0xFF8B5CF6).withOpacity(0.4),
+                                        offset: const Offset(0, 4),
+                                        blurRadius: 12,
+                                        spreadRadius: 0,
+                                      ),
+                                    ],
+                                  ),
+                                  child: Icon(
+                                    _isListening 
+                                      ? Icons.stop_rounded
+                                      : _isProcessing
+                                        ? Icons.hourglass_empty_rounded
+                                        : Icons.mic_rounded,
+                                    color: Colors.white,
+                                    size: 28,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    
+                    // Status text below button
+                    Padding(
+                      padding: const EdgeInsets.only(top: 16),
+                      child: Text(
+                        _isListening 
+                          ? 'Listening... Tap to stop' 
+                          : _isProcessing 
+                            ? 'Processing your request...' 
+                            : 'Tap to speak',
+                        style: TextStyle(
+                          color: _isListening 
+                            ? const Color(0xFF8B5CF6)
+                            : const Color(0xFF64748B),
+                          fontSize: 14.sp,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                    
+                    // Hint text
+                    if (!_isListening && !_isProcessing)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          'Ask about medications, drug interactions, or set reminders',
+                          style: TextStyle(
+                            color: const Color(0xFF64748B),
+                            fontSize: 12.sp,
+                            fontWeight: FontWeight.w400,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+      bottomNavigationBar: CustomBottomBar.voiceAssistant(
+        onTap: (route) {
+          HapticFeedback.lightImpact();
+          Navigator.pushNamedAndRemoveUntil(
+            context,
+            route,
+            (Route<dynamic> route) => false,
+          );
+        },
       ),
     );
   }

@@ -160,14 +160,14 @@ class CustomBottomBar extends StatelessWidget {
           splashColor: colorScheme.primary.withValues(alpha: 0.1),
           highlightColor: colorScheme.primary.withValues(alpha: 0.05),
           child: Container(
-            padding: const EdgeInsets.symmetric(vertical: 8),
+            padding: const EdgeInsets.symmetric(vertical: 4),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 // Icon with selection indicator
                 Container(
-                  padding: const EdgeInsets.all(8),
+                  padding: const EdgeInsets.all(6),
                   decoration: isSelected
                       ? BoxDecoration(
                           color: colorScheme.primary.withValues(alpha: 0.1),
@@ -183,7 +183,7 @@ class CustomBottomBar extends StatelessWidget {
 
                 // Label (if enabled)
                 if (showLabels) ...[
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 2),
                   Text(
                     item.label,
                     style: GoogleFonts.inter(

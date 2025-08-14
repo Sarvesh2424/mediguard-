@@ -1,0 +1,2 @@
+E:/mediguard/android/app/.cxx/Debug/145l4x2l/x86_64/CMakeFiles/edit_cache.dir
+E:/mediguard/android/app/.cxx/Debug/145l4x2l/x86_64/CMakeFiles/rebuild_cache.dir

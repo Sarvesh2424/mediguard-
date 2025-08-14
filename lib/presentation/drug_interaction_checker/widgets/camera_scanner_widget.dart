@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -11,9 +13,9 @@ import '../../../theme/app_theme.dart';
 import '../../../widgets/custom_icon_widget.dart';
 
 class CameraScannerWidget extends StatefulWidget {
-  final Function(String) onScanResult;
+  final Function(File) onScanResult;
 
-  const CameraScannerWidget({
+  CameraScannerWidget({
     super.key,
     required this.onScanResult,
   });
@@ -96,6 +98,7 @@ class _CameraScannerWidgetState extends State<CameraScannerWidget>
       );
 
       await _cameraController!.initialize();
+      await _cameraController!.setFlashMode(FlashMode.off);
 
       // Apply platform-specific settings
       await _applySettings();
@@ -119,7 +122,7 @@ class _CameraScannerWidgetState extends State<CameraScannerWidget>
       // Skip flash settings on web as they're not supported
       if (!kIsWeb) {
         try {
-          await _cameraController!.setFlashMode(FlashMode.auto);
+          await _cameraController!.setFlashMode(FlashMode.off);
         } catch (e) {
           // Flash not supported on this device
         }
@@ -139,13 +142,13 @@ class _CameraScannerWidgetState extends State<CameraScannerWidget>
         _isProcessing = true;
       });
 
+      await _cameraController!.setFlashMode(FlashMode.off);
       final XFile photo = await _cameraController!.takePicture();
 
       setState(() {
         _capturedImage = photo;
+        _isProcessing = false;
       });
-
-      await _processImage(photo);
 
       HapticFeedback.lightImpact();
     } catch (e) {
@@ -172,9 +175,8 @@ class _CameraScannerWidgetState extends State<CameraScannerWidget>
       if (image != null) {
         setState(() {
           _capturedImage = image;
+          _isProcessing = false;
         });
-
-        await _processImage(image);
       } else {
         setState(() {
           _isProcessing = false;
@@ -189,30 +191,21 @@ class _CameraScannerWidgetState extends State<CameraScannerWidget>
   }
 
   Future<void> _processImage(XFile image) async {
-    // Simulate OCR processing
-    await Future.delayed(const Duration(seconds: 3));
+    setState(() {
+      _isProcessing = true;
+    });
 
-    // Mock OCR results for prescription/pill bottle scanning
-    final mockResults = [
-      "Paracetamol 500mg - Take 1 tablet twice daily",
-      "Aspirin 75mg - Take 1 tablet once daily",
-      "Metformin 500mg - Take 1 tablet with meals",
-      "Amlodipine 5mg - Take 1 tablet once daily",
-      "Omeprazole 20mg - Take 1 capsule before breakfast",
-      "Atorvastatin 20mg - Take 1 tablet at bedtime",
-      "Losartan 50mg - Take 1 tablet once daily",
-    ];
+    // Convert XFile to File
+    final File imageFile = File(image.path);
 
-    final randomResult =
-        mockResults[DateTime.now().millisecond % mockResults.length];
-    final medicationName =
-        randomResult.split(' ')[0]; // Extract just the medication name
+    await widget.onScanResult(imageFile);
 
     setState(() {
+      _capturedImage = image;
       _isProcessing = false;
     });
 
-    widget.onScanResult(medicationName);
+    // Close the modal or navigate back if desired
     Navigator.pop(context);
   }
 
@@ -357,19 +350,11 @@ class _CameraScannerWidgetState extends State<CameraScannerWidget>
               child: Row(
                 children: [
                   Expanded(
-                    child: OutlinedButton.icon(
+                    child: IconButton(
                       onPressed: _pickFromGallery,
                       icon: CustomIconWidget(
                         iconName: 'photo_library',
                         color: AppTheme.lightTheme.colorScheme.primary,
-                        size: 20,
-                      ),
-                      label: Text(
-                        'Gallery',
-                        style: TextStyle(
-                          fontSize: 14.sp,
-                          fontWeight: FontWeight.w500,
-                        ),
                       ),
                     ),
                   ),
@@ -552,48 +537,43 @@ class _CameraScannerWidgetState extends State<CameraScannerWidget>
   }
 
   Widget _buildImagePreview() {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(12),
-      child: Stack(
-        children: [
-          SizedBox(
-            width: double.infinity,
-            height: double.infinity,
-            child: kIsWeb
-                ? Image.network(
-                    _capturedImage!.path,
-                    fit: BoxFit.cover,
-                  )
-                : Image.network(
-                    _capturedImage!.path,
-                    fit: BoxFit.cover,
-                  ),
-          ),
-          Positioned(
-            top: 2.h,
-            right: 2.w,
-            child: Container(
-              decoration: BoxDecoration(
-                color: AppTheme.lightTheme.colorScheme.surface
-                    .withValues(alpha: 0.9),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: IconButton(
-                onPressed: () {
-                  setState(() {
-                    _capturedImage = null;
-                  });
-                },
-                icon: CustomIconWidget(
-                  iconName: 'close',
-                  color: AppTheme.lightTheme.colorScheme.onSurface,
-                  size: 20,
-                ),
-              ),
+    return Column(
+      children: [
+        Expanded(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Image.file(
+              File(_capturedImage!.path),
+              fit: BoxFit.cover,
+              width: double.infinity,
             ),
           ),
-        ],
-      ),
+        ),
+        SizedBox(height: 2.h),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            ElevatedButton.icon(
+              icon: Icon(Icons.close),
+              label: Text('Retake'),
+              onPressed: () {
+                setState(() {
+                  _capturedImage = null;
+                });
+              },
+            ),
+            ElevatedButton.icon(
+              icon: Icon(Icons.check),
+              label: Text('Use Photo'),
+              onPressed: () {
+                // Send the captured image file to parent via callback
+                widget.onScanResult(File(_capturedImage!.path));
+                Navigator.pop(context); // Then close modal
+              },
+            ),
+          ],
+        ),
+      ],
     );
   }
 

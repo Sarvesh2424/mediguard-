@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:sizer/sizer.dart';
@@ -14,12 +16,7 @@ import './widgets/interaction_results_widget.dart';
 import './widgets/medication_chips_widget.dart';
 import './widgets/medication_search_widget.dart';
 import './widgets/voice_recording_widget.dart';
-import 'widgets/alternatives_bottom_sheet.dart';
-import 'widgets/camera_scanner_widget.dart';
-import 'widgets/interaction_results_widget.dart';
-import 'widgets/medication_chips_widget.dart';
-import 'widgets/medication_search_widget.dart';
-import 'widgets/voice_recording_widget.dart';
+import '../../services/api_service.dart';
 
 class DrugInteractionChecker extends StatefulWidget {
   const DrugInteractionChecker({super.key});
@@ -31,6 +28,8 @@ class DrugInteractionChecker extends StatefulWidget {
 class _DrugInteractionCheckerState extends State<DrugInteractionChecker> {
   final List<String> _selectedMedications = [];
   final ScrollController _scrollController = ScrollController();
+  List<InteractionResult>? _interactionResults;
+  bool _isLoading = false;
 
   @override
   void dispose() {
@@ -38,47 +37,111 @@ class _DrugInteractionCheckerState extends State<DrugInteractionChecker> {
     super.dispose();
   }
 
-  void _addMedication(String medication) {
-    if (!_selectedMedications.contains(medication)) {
-      setState(() {
-        _selectedMedications.add(medication);
-      });
-      HapticFeedback.heavyImpact();
+  Future<void> _fetchInteractionsFromBackend() async {
+    print('Fetching interactions for medications: $_selectedMedications');
+    setState(() => _isLoading = true);
+    try {
+      final drugsPayload = _selectedMedications
+          .map((med) => {
+                'name': med,
+                'dosage_mg': null,
+                'frequency': null,
+              })
+          .toList();
 
-      // Auto-scroll to results if we have enough medications
-      if (_selectedMedications.length >= 2) {
-        Future.delayed(const Duration(milliseconds: 300), () {
-          _scrollController.animateTo(
-            _scrollController.position.maxScrollExtent,
-            duration: const Duration(milliseconds: 500),
-            curve: Curves.easeInOut,
-          );
-        });
-      }
-    } else {
+      final profile = {
+        'age': 30,
+        'weight': 70,
+        'pregnancy_status': false,
+        'medical_knowledge_level': 'beginner',
+      };
+
+      final resp = await ApiService.checkInteractions(
+        drugs: drugsPayload,
+        patientProfile: profile,
+      );
+
+      final List<InteractionResult> apiResults = (resp['results'] as List)
+          .map((r) => InteractionResult(
+                drug1: r['drug1'],
+                drug2: r['drug2'],
+                severity: _mapSeverity(r['severity']),
+                description: r['description'],
+                recommendation: r['recommendation'],
+                symptoms: List<String>.from(r['symptoms']),
+              ))
+          .toList();
+
+      setState(() {
+        _interactionResults = apiResults;
+      });
+    } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('$medication is already added'),
-          duration: const Duration(seconds: 2),
-        ),
+        SnackBar(content: Text('Failed to fetch interactions: $e')),
+      );
+    } finally {
+      setState(() => _isLoading = false);
+    }
+  }
+
+  InteractionSeverity _mapSeverity(String s) {
+    switch (s.toLowerCase()) {
+      case 'dangerous':
+        return InteractionSeverity.dangerous;
+      case 'caution':
+        return InteractionSeverity.caution;
+      default:
+        return InteractionSeverity.safe;
+    }
+  }
+
+  Future<void> _handleImageUpload(File imageFile) async {
+    try {
+      final meds = await ApiService.processImage(imageFile);
+      print('Extracted medications from image: $meds');
+      for (var med in meds) {
+        _addMedication(med['name']);
+      }
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Image processing failed: $e')),
       );
     }
   }
 
-  void _removeMedication(String medication) {
-    setState(() {
-      _selectedMedications.remove(medication);
-    });
-    HapticFeedback.lightImpact();
+  Future<void> _handleAudioUpload(File audioFile) async {
+    try {
+      final meds = await ApiService.processAudio(audioFile);
+      for (var med in meds) {
+        _addMedication(med['name']);
+      }
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Audio processing failed: $e')),
+      );
+    }
   }
 
-  void _showVoiceSearch() {
+  void _addMedication(String medication) {
+    if (!_selectedMedications.contains(medication)) {
+      setState(() => _selectedMedications.add(medication));
+      HapticFeedback.heavyImpact();
+    } else {
+      _showSnack('$medication is already added');
+    }
+  }
+
+  void _removeMedication(String medication) {
+    setState(() => _selectedMedications.remove(medication));
+    HapticFeedback.lightImpact();
+  }
+   void _showVoiceSearch() {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (context) => VoiceRecordingWidget(
-        onVoiceResult: _addMedication,
+        onVoiceResult: (File audioFile) => _handleAudioUpload(audioFile),
       ),
     );
   }
@@ -89,9 +152,13 @@ class _DrugInteractionCheckerState extends State<DrugInteractionChecker> {
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (context) => CameraScannerWidget(
-        onScanResult: _addMedication,
+        onScanResult: (File imageFile) => _handleImageUpload(imageFile),
       ),
     );
+  }
+
+  void _showSnack(String msg) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
   void _showAlternatives(List<String> problematicMedications) {
@@ -333,11 +400,21 @@ class _DrugInteractionCheckerState extends State<DrugInteractionChecker> {
                         ),
                         child: InteractionResultsWidget(
                           medications: _selectedMedications,
+                          results: _interactionResults, // from backend
                           onShowAlternatives: _showAlternatives,
                           onSpeakResults: _speakResults,
                         ),
                       ),
                     ],
+
+                    if (_selectedMedications.length >= 2)
+                      ElevatedButton(
+                        onPressed:
+                            _isLoading ? null : _fetchInteractionsFromBackend,
+                        child: _isLoading
+                            ? CircularProgressIndicator(color: Colors.white)
+                            : Text('Check Drug Interactions'),
+                      ),
 
                     SizedBox(height: 4.h),
                   ],
